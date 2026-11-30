@@ -1,5 +1,5 @@
 const express = require('express'), crypto = require('crypto'), path = require('path'), { Pool } = require('pg');
-const ROOMS = ['Marina', 'Elliot', 'Kovalam', 'Auroville', 'Pebble', 'Coral'];
+const ROOMS = ['Marina', 'Elliot', 'Kovalam', 'Auroville', 'Meeting Room 5'];
 const TZ = process.env.APP_TZ || 'Asia/Kolkata';
 const SECRET = process.env.SECRET || 'dev-secret-change-me';
 const BOSS = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
@@ -26,6 +26,33 @@ const bad = (res, m, c = 400) => res.status(c).json({ error: m });
 const isAdmin = async e => e === BOSS || (await q('select 1 from admins where email=$1', [e])).rowCount > 0;
 const EM = /^[^@\s]+@[^@\s]+\.[^@\s]+$/, DT = /^\d{4}-\d{2}-\d{2}$/, TM = /^\d{2}:\d{2}$/;
 
+/* ---- recurrence helpers ---- */
+const addD = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function addM(s, n) {
+  const [y, m, d] = s.split('-').map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last)); return t.toISOString().slice(0, 10);
+}
+function dates(start, rep) {
+  const fr = rep && rep.freq; if (!fr || fr === 'none') return [start];
+  const until = String(rep.until || '');
+  if (!DT.test(until) || until < start) return 'Choose a valid "repeat until" date.';
+  if (until > addD(start, 366)) return 'Repeats can run for at most one year.';
+  const out = [];
+  if (['daily', 'weekdays', 'weekly', 'biweekly'].includes(fr)) {
+    const step = fr === 'weekly' ? 7 : fr === 'biweekly' ? 14 : 1;
+    for (let d = start; d <= until && out.length <= 60; d = addD(d, step)) {
+      if (fr === 'weekdays') { const wd = new Date(d + 'T00:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) continue; }
+      out.push(d);
+    }
+  } else if (fr === 'monthly') {
+    for (let i = 0; out.length <= 60; i++) { const d = addM(start, i); if (d > until) break; out.push(d); }
+  } else return 'Invalid repeat option.';
+  if (fr === 'weekdays' && out[0] !== start) return 'The start date must be a weekday (Mon–Fri) for this repeat option.';
+  if (out.length > 52) return 'A series can have at most 52 meetings. Choose an earlier end date.';
+  return out;
+}
+
 app.use(async (req, res, next) => {
   try {
     const c = (req.headers.cookie || '').split(';').map(s => s.trim().split('=')).find(a => a[0] === 'sid');
@@ -37,7 +64,6 @@ app.use(async (req, res, next) => {
 const need = (req, res) => { if (!req.user || !req.user.admin) { bad(res, 'Only admins can do this.', 403); return false; } return true; };
 const setCookie = (req, res, email) => res.setHeader('Set-Cookie', `sid=${mk(email)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${req.secure ? '; Secure' : ''}`);
 
-// Admin sets a password the first time (email must be ADMIN_EMAIL or added by an admin)
 app.post('/api/register', w(async (req, res) => {
   const name = String(req.body.name || '').trim().slice(0, 80), email = String(req.body.email || '').trim().toLowerCase(), pw = String(req.body.password || '');
   if (!name || !EM.test(email) || pw.length < 8) return bad(res, 'Enter name, a valid email and a password of 8+ characters.');
@@ -61,7 +87,7 @@ app.get('/api/me', (req, res) => res.json({ user: req.user, rooms: ROOMS, now: n
 app.get('/api/bookings', w(async (req, res) => {
   const f = String(req.query.from || ''), t = String(req.query.to || '');
   if (!DT.test(f) || !DT.test(t)) return bad(res, 'Bad dates.');
-  const r = await q(`select id,room,date,start_time as start,end_time as "end",title,by_name,notes from bookings where date>=$1 and date<=$2 order by date,start_time`, [f, t]);
+  const r = await q(`select id,room,date,start_time as start,end_time as "end",title,by_name,notes,series from bookings where date>=$1 and date<=$2 order by date,start_time`, [f, t]);
   res.json(r.rows);
 }));
 function check(b) {
@@ -76,21 +102,39 @@ function check(b) {
   return f;
 }
 const clash = async (f, id) => (await q('select 1 from bookings where room=$1 and date=$2 and start_time<$4 and end_time>$3 and id<>$5', [f.room, f.date, f.start, f.end, id || 0])).rowCount > 0;
+const listDates = a => a.slice(0, 6).join(', ') + (a.length > 6 ? ' …' : '');
+
 app.post('/api/bookings', w(async (req, res) => {
   const f = check(req.body); if (typeof f === 'string') return bad(res, f);
   const by = f.by || (req.user && req.user.name); if (!by) return bad(res, 'Please enter your name.');
-  if (await clash(f)) return bad(res, 'This slot is already booked. First come, first served.', 409);
-  await q('insert into bookings(room,date,start_time,end_time,title,by_name,by_email,notes) values($1,$2,$3,$4,$5,$6,$7,$8)', [f.room, f.date, f.start, f.end, f.title, by, req.user ? req.user.email : '', f.notes]);
-  res.json({ ok: true });
+  const ds = dates(f.date, req.body.repeat); if (typeof ds === 'string') return bad(res, ds);
+  const cl = []; for (const d of ds) if (await clash({ ...f, date: d })) cl.push(d);
+  if (cl.length) return bad(res, ds.length === 1 ? 'This slot is already booked. First come, first served.' : 'This room is already booked on: ' + listDates(cl) + '. Nothing was booked.', 409);
+  const series = ds.length > 1 ? crypto.randomUUID() : null, c = await pool.connect();
+  try {
+    await c.query('begin');
+    for (const d of ds) await c.query('insert into bookings(room,date,start_time,end_time,title,by_name,by_email,notes,series) values($1,$2,$3,$4,$5,$6,$7,$8,$9)', [f.room, d, f.start, f.end, f.title, by, req.user ? req.user.email : '', f.notes, series]);
+    await c.query('commit');
+  } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  res.json({ ok: true, count: ds.length });
 }));
 app.put('/api/bookings/:id', w(async (req, res) => {
-  if (!need(req, res)) return; const id = parseInt(req.params.id, 10), f = check(req.body); if (typeof f === 'string') return bad(res, f);
-  if (await clash(f, id)) return bad(res, 'That room is already booked in this time slot.', 409);
-  await q('update bookings set room=$1,date=$2,start_time=$3,end_time=$4,title=$5,notes=$6,by_name=coalesce(nullif($7,\'\'),by_name) where id=$8', [f.room, f.date, f.start, f.end, f.title, f.notes, f.by, id]);
-  res.json({ ok: true });
+  if (!need(req, res)) return; const id = parseInt(req.params.id, 10);
+  const ex = (await q('select * from bookings where id=$1', [id])).rows[0]; if (!ex) return bad(res, 'Booking not found.', 404);
+  const all = req.body.scope === 'following' && ex.series;
+  const f = check(all ? { ...req.body, date: ex.date } : req.body); if (typeof f === 'string') return bad(res, f);
+  const rows = all ? (await q('select id,date from bookings where series=$1 and date>=$2 order by date', [ex.series, ex.date])).rows : [{ id, date: f.date }];
+  const cl = []; for (const r of rows) if (await clash({ ...f, date: r.date }, r.id)) cl.push(r.date);
+  if (cl.length) return bad(res, 'That room is already booked on: ' + listDates(cl) + '. Nothing was changed.', 409);
+  for (const r of rows) await q(`update bookings set room=$1,date=$2,start_time=$3,end_time=$4,title=$5,notes=$6,by_name=coalesce(nullif($7,''),by_name) where id=$8`, [f.room, r.date, f.start, f.end, f.title, f.notes, f.by, r.id]);
+  res.json({ ok: true, count: rows.length });
 }));
 app.delete('/api/bookings/:id', w(async (req, res) => {
-  if (!need(req, res)) return; await q('delete from bookings where id=$1', [parseInt(req.params.id, 10)]); res.json({ ok: true });
+  if (!need(req, res)) return; const id = parseInt(req.params.id, 10);
+  const ex = (await q('select series,date from bookings where id=$1', [id])).rows[0];
+  if (ex && ex.series && req.query.scope === 'following') await q('delete from bookings where series=$1 and date>=$2', [ex.series, ex.date]);
+  else await q('delete from bookings where id=$1', [id]);
+  res.json({ ok: true });
 }));
 app.get('/api/admins', w(async (req, res) => {
   if (!need(req, res)) return; const r = await q('select email from admins order by email');
@@ -115,6 +159,8 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
   create table if not exists admins(email text primary key);
   create table if not exists bookings(id serial primary key,room text not null,date text not null,start_time text not null,end_time text not null,title text not null,by_name text,by_email text,created timestamptz default now());
   alter table bookings add column if not exists notes text;
-  create index if not exists bk_date on bookings(date);`);
+  alter table bookings add column if not exists series text;
+  create index if not exists bk_date on bookings(date);
+  create index if not exists bk_series on bookings(series);`);
   app.listen(process.env.PORT || 3000, () => console.log('DLF scheduler running'));
 })().catch(e => { console.error(e); process.exit(1); });
