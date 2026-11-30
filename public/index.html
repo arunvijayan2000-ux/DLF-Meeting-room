@@ -17,6 +17,7 @@ button{cursor:pointer}button.p{background:var(--ac);color:var(--act);border-colo
 .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px}
+label.ck{flex-direction:row;align-items:center;font-size:13px;color:var(--tx)}label.ck input{width:auto}
 .rn{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
 .rn div{border:1px solid var(--bd);border-radius:8px;padding:8px}
 .ok{color:var(--ok);font-weight:600}.no{color:var(--bad);font-weight:600}
@@ -69,18 +70,16 @@ async function load(){var r=rng(),t=S.now.d;try{S.bk=await api("GET","/api/booki
   S.tb=(t>=r[0]&&t<=r[1])?S.bk.filter(function(b){return b.date===t}):await api("GET","/api/bookings?from="+t+"&to="+t)}catch(e){say(e.message,true)}}
 async function boot(){var j=await api("GET","/api/me");S.me=j.user;S.rooms=j.rooms;S.now=j.now;if(!S.cur)S.cur=j.now.d;await load();render()}
 function vis(d){return S.bk.filter(function(b){return b.date===d&&(S.room==="all"||b.room===S.room)})}
-function chip(b,full){var c=el("button",{class:"chip",text:b.start+" "+(full?b.room+" · ":"")+b.title});c.onclick=function(e){e.stopPropagation();openDetails(b)};return c}
+function chip(b){var c=el("button",{class:"chip",text:(b.series?"↻ ":"")+b.start+" "+b.room+" · "+b.title});c.onclick=function(e){e.stopPropagation();openDetails(b)};return c}
 function render(){
   $("who").textContent=S.me?"Admin: "+S.me.name+" ("+S.me.email+")":"Booking as guest";
   var hb=$("hb");hb.textContent="";
   if(S.me){var ad=el("button",{text:"Manage admins"});ad.onclick=openAdmins;var lo=el("button",{text:"Log out"});lo.onclick=async function(){await api("POST","/api/logout");S.me=null;render()};hb.appendChild(ad);hb.appendChild(lo)}
   else{var li=el("button",{text:"Admin login"});li.onclick=openLogin;hb.appendChild(li)}
-  /* right now */
   var n=$("now");n.textContent="";var nm=mins(S.now.t);
   S.rooms.forEach(function(r){var bs=S.tb.filter(function(b){return b.room===r}),cur=bs.filter(function(b){return mins(b.start)<=nm&&nm<mins(b.end)})[0],nx=bs.filter(function(b){return mins(b.start)>nm})[0],t,c="ok";
     if(cur){c="no";t="Busy until "+f12(cur.end)+" ("+cur.title+")"}else t=nx?"Free until "+f12(nx.start):"Free for the rest of the day";
     n.appendChild(el("div",{},[el("b",{text:r}),el("div",{class:c,text:t})]))});
-  /* controls */
   var c=$("ctl");c.textContent="";
   var pv=el("button",{text:"←"}),td=el("button",{text:"Today"}),nx2=el("button",{text:"→"});
   function go(k){S.cur=k;load().then(render)}
@@ -100,43 +99,54 @@ function vDay(v){var card=el("div",{class:"card"}),sc=el("div",{class:"scr"}),in
   var nm=mins(S.now.t);
   S.rooms.filter(function(r){return S.room==="all"||r===S.room}).forEach(function(r){var trk=el("div",{class:"trk"});
     S.bk.filter(function(b){return b.date===S.cur&&b.room===r}).forEach(function(b){var l=Math.max(mins(b.start),A),rr=Math.min(mins(b.end),Z);if(rr<=l)return;
-      var bar=el("button",{class:"bar",title:b.start+"–"+b.end+" "+b.title,style:"left:"+((l-A)/W*100)+"%;width:"+((rr-l)/W*100)+"%",text:b.start+" "+b.title});bar.onclick=function(){openDetails(b)};trk.appendChild(bar)});
+      var bar=el("button",{class:"bar",title:b.start+"–"+b.end+" "+b.title,style:"left:"+((l-A)/W*100)+"%;width:"+((rr-l)/W*100)+"%",text:(b.series?"↻ ":"")+b.start+" "+b.title});bar.onclick=function(){openDetails(b)};trk.appendChild(bar)});
     if(S.cur===S.now.d&&nm>=A&&nm<=Z)trk.appendChild(el("div",{class:"nowl",style:"left:"+((nm-A)/W*100)+"%"}));
     inn.appendChild(el("div",{class:"tlr"},[el("div",{class:"tn",text:r}),trk]))});
   sc.appendChild(inn);card.appendChild(el("h2",{text:"Timeline · 7 AM – 9 PM"}));card.appendChild(sc);v.appendChild(card);
   var l=el("div",{class:"card"});l.appendChild(el("h2",{text:"Meetings on "+fmt(S.cur)}));var list=vis(S.cur);
-  if(!list.length)l.appendChild(el("div",{class:"mu",text:"No meetings booked."}));list.forEach(function(b){l.appendChild(chip(b,true))});v.appendChild(l)}
+  if(!list.length)l.appendChild(el("div",{class:"mu",text:"No meetings booked."}));list.forEach(function(b){l.appendChild(chip(b))});v.appendChild(l)}
 function vWeek(v){var sc=el("div",{class:"scr"}),g=el("div",{class:"wk"}),m=monday(S.cur);
   for(var i=0;i<7;i++){(function(k){var c=el("div",{class:"cell"+(k===S.now.d?" t":"")},[]),h=el("b",{text:pd(k).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})});
-    h.onclick=function(){S.cur=k;S.view="day";load().then(render)};c.appendChild(h);vis(k).forEach(function(b){c.appendChild(chip(b,true))});g.appendChild(c)})(addDays(m,i))}
+    h.onclick=function(){S.cur=k;S.view="day";load().then(render)};c.appendChild(h);vis(k).forEach(function(b){c.appendChild(chip(b))});g.appendChild(c)})(addDays(m,i))}
   sc.appendChild(g);v.appendChild(sc)}
 function vMonth(v){var sc=el("div",{class:"scr"}),g=el("div",{class:"mo"}),d=pd(S.cur),mo=d.getMonth(),m=monday(ds(new Date(d.getFullYear(),mo,1)));
   ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(function(x){g.appendChild(el("div",{class:"dh",text:x}))});
   for(var i=0;i<42;i++){(function(k){var dd=pd(k);if(i>=35&&dd.getMonth()!==mo)return;
     var c=el("div",{class:"cell"+(k===S.now.d?" t":"")+(dd.getMonth()!==mo?" x":"")}),h=el("b",{text:""+dd.getDate()});
     h.onclick=function(){S.cur=k;S.view="day";load().then(render)};c.appendChild(h);var l=vis(k);
-    if(dd.getMonth()===mo){l.slice(0,3).forEach(function(b){c.appendChild(chip(b,true))});if(l.length>3)c.appendChild(el("div",{class:"mu",text:"+"+(l.length-3)+" more"}))}
+    if(dd.getMonth()===mo){l.slice(0,3).forEach(function(b){c.appendChild(chip(b))});if(l.length>3)c.appendChild(el("div",{class:"mu",text:"+"+(l.length-3)+" more"}))}
     g.appendChild(c)})(addDays(m,i))}
   sc.appendChild(g);v.appendChild(sc)}
 
 /* ---------- dialogs ---------- */
 function dlgOpen(nodes){var d=$("dlg");d.textContent="";nodes.forEach(function(n){d.appendChild(n)});if(!d.open)d.showModal();return d}
 function closeD(){$("dlg").close()}
-function openDetails(b){var rows=[el("h2",{text:b.title}),el("div",{text:b.room}),el("div",{text:fmt(b.date)+" · "+f12(b.start)+" – "+f12(b.end)}),el("div",{class:"mu",text:"Booked by "+b.by_name}),el("div",{text:b.notes||"",style:"margin-top:6px"})];
+function openDetails(b){var rows=[el("h2",{text:(b.series?"↻ ":"")+b.title}),el("div",{text:b.room}),el("div",{text:fmt(b.date)+" · "+f12(b.start)+" – "+f12(b.end)}),el("div",{class:"mu",text:"Booked by "+b.by_name+(b.series?" · Part of a recurring series":"")}),el("div",{text:b.notes||"",style:"margin-top:6px"})];
   var a=el("div",{class:"row",style:"margin-top:12px"}),cl=el("button",{text:"Close"});cl.onclick=closeD;
-  if(S.me){var e=el("button",{text:"Edit"}),x=el("button",{class:"d",text:"Cancel booking"});e.onclick=function(){openBook(b)};
-    x.onclick=async function(){if(!confirm("Cancel this booking?"))return;try{await api("DELETE","/api/bookings/"+b.id);closeD();await load();render();say("Booking cancelled.")}catch(er){say(er.message,true)}};a.appendChild(e);a.appendChild(x)}
+  if(S.me){var e=el("button",{text:"Edit"}),x=el("button",{class:"d",text:"Cancel this booking"});e.onclick=function(){openBook(b)};
+    x.onclick=async function(){if(!confirm("Cancel this booking?"))return;try{await api("DELETE","/api/bookings/"+b.id);closeD();await load();render();say("Booking cancelled.")}catch(er){say(er.message,true)}};a.appendChild(e);a.appendChild(x);
+    if(b.series){var x2=el("button",{class:"d",text:"Cancel this and all following"});
+      x2.onclick=async function(){if(!confirm("Cancel this meeting and every later meeting in this series?"))return;try{await api("DELETE","/api/bookings/"+b.id+"?scope=following");closeD();await load();render();say("Series cancelled from this date.")}catch(er){say(er.message,true)}};a.appendChild(x2)}}
   else rows.push(el("div",{class:"mu",style:"margin-top:8px",text:"This slot is booked. Only an admin can change or cancel it."}));
   a.appendChild(cl);rows.push(a);dlgOpen(rows)}
 function openBook(b){var id=b.id,room=el("select");S.rooms.forEach(function(r){var o=el("option",{text:r,value:r});if(r===(b.room||(S.room!=="all"?S.room:"")))o.selected=true;room.appendChild(o)});
   var ti=el("input",{type:"text",maxlength:"120",value:b.title||"",placeholder:"e.g. Weekly sync"}),by=el("input",{type:"text",maxlength:"60",value:b.by_name||(S.me?S.me.name:""),placeholder:"Your name"}),
   date=el("input",{type:"date",min:S.now.d,value:b.date||S.now.d}),st=el("input",{type:"time",value:b.start||"10:00"}),en=el("input",{type:"time",value:b.end||"11:00"}),
   nt=el("textarea",{maxlength:"300",rows:"2"}),err=el("div",{class:"err"});nt.value=b.notes||"";
+  var rep=el("select"),until=el("input",{type:"date",min:S.now.d}),ul=el("label",{text:"Repeat until"},[until]),ap=el("input",{type:"checkbox"}),apl=el("label",{class:"ck"},[ap,document.createTextNode(" Apply to this and all following meetings in the series (date is not changed)")]);
+  [["none","Does not repeat"],["daily","Every day"],["weekdays","Every weekday (Mon–Fri)"],["weekly","Every week"],["biweekly","Every 2 weeks"],["monthly","Every month"]].forEach(function(o){rep.appendChild(el("option",{text:o[1],value:o[0]}))});
+  var def={daily:13,weekdays:27,weekly:55,biweekly:111,monthly:180};
+  function pr(){ul.style.display=rep.value==="none"?"none":"";if(rep.value!=="none"&&!until.value)until.value=addDays(date.value||S.now.d,def[rep.value])}
+  rep.onchange=function(){until.value="";pr()};date.onchange=function(){until.value="";pr()};pr();
   var save=el("button",{class:"p",text:id?"Save changes":"Save booking"}),cx=el("button",{text:"Close"});cx.onclick=closeD;
-  save.onclick=async function(){err.textContent="";try{await api(id?"PUT":"POST",id?"/api/bookings/"+id:"/api/bookings",{room:room.value,title:ti.value,by:by.value,date:date.value,start:st.value,end:en.value,notes:nt.value});
-    closeD();S.cur=date.value;await load();render();say(id?"Booking updated.":"Room booked.")}catch(e){err.textContent=e.message}};
-  dlgOpen([el("h2",{text:id?"Edit booking":"New booking"}),el("div",{class:"f"},[el("label",{text:"Room"},[room]),el("label",{text:"Meeting title"},[ti]),el("label",{text:"Booked by"},[by]),
-    el("label",{text:"Date"},[date]),el("div",{class:"row"},[el("label",{text:"Start"},[st]),el("label",{text:"End"},[en])]),el("label",{text:"Notes"},[nt]),err,el("div",{class:"row"},[save,cx])])])}
+  save.onclick=async function(){err.textContent="";var body={room:room.value,title:ti.value,by:by.value,date:date.value,start:st.value,end:en.value,notes:nt.value};
+    if(id&&b.series&&ap.checked)body.scope="following";if(!id&&rep.value!=="none")body.repeat={freq:rep.value,until:until.value};
+    try{var j=await api(id?"PUT":"POST",id?"/api/bookings/"+id:"/api/bookings",body);
+    closeD();S.cur=date.value;await load();render();say(id?(j.count>1?j.count+" meetings updated.":"Booking updated."):(j.count>1?j.count+" meetings booked.":"Room booked."))}catch(e){err.textContent=e.message}};
+  var f=[el("label",{text:"Room"},[room]),el("label",{text:"Meeting title"},[ti]),el("label",{text:"Booked by"},[by]),el("label",{text:"Date"},[date]),el("div",{class:"row"},[el("label",{text:"Start"},[st]),el("label",{text:"End"},[en])])];
+  if(!id){f.push(el("label",{text:"Repeat"},[rep]));f.push(ul)}else if(b.series)f.push(apl);
+  f.push(el("label",{text:"Notes"},[nt]));f.push(err);f.push(el("div",{class:"row"},[save,cx]));
+  dlgOpen([el("h2",{text:id?"Edit booking":"New booking"}),el("div",{class:"f"},f)])}
 function openLogin(){var reg=false,nm=el("input",{type:"text",placeholder:"Full name"}),em=el("input",{type:"email",placeholder:"Admin email"}),pw=el("input",{type:"password",placeholder:"Password (8+ characters)"}),
   err=el("div",{class:"err"}),h=el("h2",{text:"Admin login"}),go=el("button",{class:"p",text:"Sign in"}),sw=el("button",{text:"First time? Set password"}),cx=el("button",{text:"Cancel"});
   function paint(){h.textContent=reg?"Set admin password":"Admin login";go.textContent=reg?"Set password":"Sign in";sw.textContent=reg?"Have a password? Sign in":"First time? Set password";nm.style.display=reg?"":"none"}
