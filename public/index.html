@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DLF Meeting Room Scheduler</title>
 <style>
-:root{--bg:#f6f5f1;--card:#fff;--tx:#1c1c1a;--mu:#6b6a64;--bd:#dcdad2;--ac:#1d4e89;--act:#fff;--bad:#b3261e;--ok:#1a7f4b;--tod:#e8f0fa;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#171716;--card:#222220;--tx:#eeede8;--mu:#a09f97;--bd:#3a3935;--ac:#7fb0ea;--act:#10233b;--bad:#f2928b;--ok:#5ccf95;--tod:#1f2c3d}}
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1c1c1a;--mu:#6b6a64;--bd:#dcdad2;--ac:#1d4e89;--act:#fff;--bad:#b3261e;--ok:#1a7f4b;--tod:#e8f0fa;--r0:#1d4e89;--r1:#a3342c;--r2:#1a6e43;--r3:#6b3fa0;--r4:#a04b00;--r5:#00697a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#171716;--card:#222220;--tx:#eeede8;--mu:#a09f97;--bd:#3a3935;--ac:#7fb0ea;--act:#10233b;--bad:#f2928b;--ok:#5ccf95;--tod:#1f2c3d;--r0:#7fb0ea;--r1:#f2928b;--r2:#5ccf95;--r3:#c3a0f0;--r4:#f0ad60;--r5:#5fd0df}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:1050px;margin:0 auto;padding:16px}
@@ -21,7 +21,9 @@ label.ck{flex-direction:row;align-items:center;font-size:13px;color:var(--tx)}la
 .rn{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
 .rn div{border:1px solid var(--bd);border-radius:8px;padding:8px}
 .ok{color:var(--ok);font-weight:600}.no{color:var(--bad);font-weight:600}
-.chip{display:block;width:100%;text-align:left;background:var(--ac);color:var(--act);border:0;border-radius:4px;font-size:11px;padding:2px 5px;margin-top:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.r0{--rc:var(--r0)}.r1{--rc:var(--r1)}.r2{--rc:var(--r2)}.r3{--rc:var(--r3)}.r4{--rc:var(--r4)}.r5{--rc:var(--r5)}
+.rt{color:var(--rc);font-weight:600}
+.chip{display:block;width:100%;text-align:left;background:var(--rc,var(--ac));color:var(--act);border:0;border-radius:4px;font-size:11px;padding:2px 5px;margin-top:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .scr{overflow-x:auto}
 .wk,.mo{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));gap:4px;min-width:780px}
 .cell{border:1px solid var(--bd);border-radius:6px;padding:4px;min-height:90px;font-size:12px;background:var(--card)}
@@ -30,7 +32,7 @@ label.ck{flex-direction:row;align-items:center;font-size:13px;color:var(--tx)}la
 .tlh{position:relative;height:18px;margin-left:110px;font-size:11px;color:var(--mu)}.tlh span{position:absolute;transform:translateX(-50%)}
 .tlr{display:flex;align-items:center;margin-bottom:6px}.tn{width:110px;flex:none;font-size:13px}
 .trk{position:relative;flex:1;height:36px;border:1px solid var(--bd);border-radius:6px;overflow:hidden}
-.bar{position:absolute;top:3px;bottom:3px;background:var(--ac);color:var(--act);border-radius:4px;font-size:11px;padding:2px 4px;overflow:hidden;white-space:nowrap;cursor:pointer;border:0}
+.bar{position:absolute;top:3px;bottom:3px;background:var(--rc,var(--ac));color:var(--act);border-radius:4px;font-size:11px;padding:2px 4px;overflow:hidden;white-space:nowrap;cursor:pointer;border:0}
 .nowl{position:absolute;top:0;bottom:0;width:2px;background:var(--bad)}
 dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);width:min(440px,calc(100vw - 24px));padding:16px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -70,7 +72,8 @@ async function load(){var r=rng(),t=S.now.d;try{S.bk=await api("GET","/api/booki
   S.tb=(t>=r[0]&&t<=r[1])?S.bk.filter(function(b){return b.date===t}):await api("GET","/api/bookings?from="+t+"&to="+t)}catch(e){say(e.message,true)}}
 async function boot(){var j=await api("GET","/api/me");S.me=j.user;S.rooms=j.rooms;S.now=j.now;if(!S.cur)S.cur=j.now.d;await load();render()}
 function vis(d){return S.bk.filter(function(b){return b.date===d&&(S.room==="all"||b.room===S.room)})}
-function chip(b){var c=el("button",{class:"chip",text:(b.series?"↻ ":"")+b.start+" "+b.room+" · "+b.title});c.onclick=function(e){e.stopPropagation();openDetails(b)};return c}
+function rc(r){return "r"+(S.rooms.indexOf(r)%6)}
+function chip(b){var c=el("button",{class:"chip "+rc(b.room),text:(b.series?"↻ ":"")+b.start+" "+b.room+" · "+b.title});c.onclick=function(e){e.stopPropagation();openDetails(b)};return c}
 function render(){
   $("who").textContent=S.me?"Admin: "+S.me.name+" ("+S.me.email+")":"Booking as guest";
   var hb=$("hb");hb.textContent="";
@@ -79,7 +82,7 @@ function render(){
   var n=$("now");n.textContent="";var nm=mins(S.now.t);
   S.rooms.forEach(function(r){var bs=S.tb.filter(function(b){return b.room===r}),cur=bs.filter(function(b){return mins(b.start)<=nm&&nm<mins(b.end)})[0],nx=bs.filter(function(b){return mins(b.start)>nm})[0],t,c="ok";
     if(cur){c="no";t="Busy until "+f12(cur.end)+" ("+cur.title+")"}else t=nx?"Free until "+f12(nx.start):"Free for the rest of the day";
-    n.appendChild(el("div",{},[el("b",{text:r}),el("div",{class:c,text:t})]))});
+    n.appendChild(el("div",{},[el("b",{class:"rt "+rc(r),text:r}),el("div",{class:c,text:t})]))});
   var c=$("ctl");c.textContent="";
   var pv=el("button",{text:"←"}),td=el("button",{text:"Today"}),nx2=el("button",{text:"→"});
   function go(k){S.cur=k;load().then(render)}
@@ -99,9 +102,9 @@ function vDay(v){var card=el("div",{class:"card"}),sc=el("div",{class:"scr"}),in
   var nm=mins(S.now.t);
   S.rooms.filter(function(r){return S.room==="all"||r===S.room}).forEach(function(r){var trk=el("div",{class:"trk"});
     S.bk.filter(function(b){return b.date===S.cur&&b.room===r}).forEach(function(b){var l=Math.max(mins(b.start),A),rr=Math.min(mins(b.end),Z);if(rr<=l)return;
-      var bar=el("button",{class:"bar",title:b.start+"–"+b.end+" "+b.title,style:"left:"+((l-A)/W*100)+"%;width:"+((rr-l)/W*100)+"%",text:(b.series?"↻ ":"")+b.start+" "+b.title});bar.onclick=function(){openDetails(b)};trk.appendChild(bar)});
+      var bar=el("button",{class:"bar "+rc(b.room),title:b.start+"–"+b.end+" "+b.title,style:"left:"+((l-A)/W*100)+"%;width:"+((rr-l)/W*100)+"%",text:(b.series?"↻ ":"")+b.start+" "+b.title});bar.onclick=function(){openDetails(b)};trk.appendChild(bar)});
     if(S.cur===S.now.d&&nm>=A&&nm<=Z)trk.appendChild(el("div",{class:"nowl",style:"left:"+((nm-A)/W*100)+"%"}));
-    inn.appendChild(el("div",{class:"tlr"},[el("div",{class:"tn",text:r}),trk]))});
+    inn.appendChild(el("div",{class:"tlr"},[el("div",{class:"tn rt "+rc(r),text:r}),trk]))});
   sc.appendChild(inn);card.appendChild(el("h2",{text:"Timeline · 7 AM – 9 PM"}));card.appendChild(sc);v.appendChild(card);
   var l=el("div",{class:"card"});l.appendChild(el("h2",{text:"Meetings on "+fmt(S.cur)}));var list=vis(S.cur);
   if(!list.length)l.appendChild(el("div",{class:"mu",text:"No meetings booked."}));list.forEach(function(b){l.appendChild(chip(b))});v.appendChild(l)}
@@ -121,7 +124,7 @@ function vMonth(v){var sc=el("div",{class:"scr"}),g=el("div",{class:"mo"}),d=pd(
 /* ---------- dialogs ---------- */
 function dlgOpen(nodes){var d=$("dlg");d.textContent="";nodes.forEach(function(n){d.appendChild(n)});if(!d.open)d.showModal();return d}
 function closeD(){$("dlg").close()}
-function openDetails(b){var rows=[el("h2",{text:(b.series?"↻ ":"")+b.title}),el("div",{text:b.room}),el("div",{text:fmt(b.date)+" · "+f12(b.start)+" – "+f12(b.end)}),el("div",{class:"mu",text:"Booked by "+b.by_name+(b.series?" · Part of a recurring series":"")}),el("div",{text:b.notes||"",style:"margin-top:6px"})];
+function openDetails(b){var rows=[el("h2",{text:(b.series?"↻ ":"")+b.title}),el("div",{class:"rt "+rc(b.room),text:b.room}),el("div",{text:fmt(b.date)+" · "+f12(b.start)+" – "+f12(b.end)}),el("div",{class:"mu",text:"Booked by "+b.by_name+(b.series?" · Part of a recurring series":"")}),el("div",{text:b.notes||"",style:"margin-top:6px"})];
   var a=el("div",{class:"row",style:"margin-top:12px"}),cl=el("button",{text:"Close"});cl.onclick=closeD;
   if(S.me){var e=el("button",{text:"Edit"}),x=el("button",{class:"d",text:"Cancel this booking"});e.onclick=function(){openBook(b)};
     x.onclick=async function(){if(!confirm("Cancel this booking?"))return;try{await api("DELETE","/api/bookings/"+b.id);closeD();await load();render();say("Booking cancelled.")}catch(er){say(er.message,true)}};a.appendChild(e);a.appendChild(x);
